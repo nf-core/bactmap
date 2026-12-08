@@ -11,10 +11,9 @@ components:
   - minimap2_alignment
   - bam_sort_stats_samtools
   - clair3
-  - bcftools/sort
   - bcftools/index
-  - bcftools/view
-  - bcftools/norm
+  - bcftools/sort
+  - vcf_filter
   - bcftools/stats
   - consensus_bcftools
   - seqtk/comp

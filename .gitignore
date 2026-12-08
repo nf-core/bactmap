@@ -7,7 +7,6 @@ testing/
 testing*
 *.pyc
 null/
-.nf-test.log
-nf-test
-.nf-test*
+.lineage/
 .nf-test/
+.nf-test.log

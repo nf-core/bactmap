@@ -1,6 +1,6 @@
-include { FREEBAYES      } from '../../../modules/nf-core/freebayes/main'
-include { BCFTOOLS_INDEX } from '../../../modules/nf-core/bcftools/index/main'
-include { BCFTOOLS_SORT  } from '../../../modules/nf-core/bcftools/sort/main'
+include { FREEBAYES                                  } from '../../../modules/nf-core/freebayes/main'
+include { BCFTOOLS_INDEX as BCFTOOLS_INDEX_SHORTREAD } from '../../../modules/nf-core/bcftools/index/main'
+
 
 workflow BAM_VARIANT_CALLING_SORT_FREEBAYES_BCFTOOLS {
 
@@ -13,22 +13,13 @@ workflow BAM_VARIANT_CALLING_SORT_FREEBAYES_BCFTOOLS {
 
     main:
 
-    ch_versions = channel.empty()
-
     // Variant calling
     FREEBAYES ( ch_input, ch_fasta_fai.map{ meta, fasta, fai -> [ meta, fasta ] }, ch_fasta_fai.map{ meta, fasta, fai -> [ meta, fai ] }, ch_samples, ch_populations, ch_cnv )
-    ch_versions = ch_versions.mix(FREEBAYES.out.versions.first())
-
-    // Sort VCF files
-    BCFTOOLS_SORT ( FREEBAYES.out.vcf )
 
     // Index VCF files
-    BCFTOOLS_INDEX ( BCFTOOLS_SORT.out.vcf )
+    BCFTOOLS_INDEX_SHORTREAD ( FREEBAYES.out.vcf )
 
     emit:
-    vcf      = BCFTOOLS_SORT.out.vcf           // channel: [ val(meta), path(vcf) ]
-    csi      = BCFTOOLS_INDEX.out.csi          // channel: [ val(meta), path(csi) ]
-    tbi      = BCFTOOLS_INDEX.out.tbi          // channel: [ val(meta), path(tbi) ]
-
-    versions = ch_versions                     // channel: [ path(versions.yml) ]
+    vcf      = FREEBAYES.out.vcf                  // channel: [ val(meta), path(vcf) ]
+    index    = BCFTOOLS_INDEX_SHORTREAD.out.index // channel: [ val(meta), path(index) ]
 }

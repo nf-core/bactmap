@@ -5,8 +5,7 @@
 include { FASTQ_ALIGN_BWAMEM2                         } from '../fastq_align_bwamem2/main'
 include { FASTQ_ALIGN_BOWTIE2                         } from '../../nf-core/fastq_align_bowtie2/main'
 include { BAM_VARIANT_CALLING_SORT_FREEBAYES_BCFTOOLS } from '../../local/bam_variant_calling_sort_freebayes_bcftools/main'
-include { BCFTOOLS_FILTER                             } from '../../../modules/nf-core/bcftools/filter/main'
-include { BCFTOOLS_NORM                               } from '../../../modules/nf-core/bcftools/norm/main'
+include { VCF_FILTER                                  } from '../vcf_filter/main'
 include { BCFTOOLS_STATS                              } from '../../../modules/nf-core/bcftools/stats/main'
 include { CONSENSUS_BCFTOOLS                          } from '../consensus_bcftools/main'
 include { SEQTK_COMP                                  } from '../../../modules/nf-core/seqtk/comp/main.nf'
@@ -14,43 +13,39 @@ include { SEQTK_COMP                                  } from '../../../modules/n
 workflow SHORTREAD_MAPPING {
 
     take:
-    reads    // channel: [ val(meta), [ reads ] ]
+    ch_reads  // channel: [ val(meta), [ reads ] ]
     ch_fasta // channel: [meta, ref]
     ch_index // channel: [meta, ref index]
     ch_faidx // channel: [meta, ref fai]
 
     main:
-    ch_versions      = channel.empty()
     ch_multiqc_files = channel.empty()
+
+    // Combine fasta and fai into a single channel for subworkflows that need both
+    ch_fasta_fai = ch_fasta.join( ch_faidx ) // channel: [ val(meta), path(fasta), path(fai) ]
 
     if (params.shortread_mapping_tool == 'bowtie2') {
         FASTQ_ALIGN_BOWTIE2 (
-            reads,
+            ch_reads,
             ch_index,
             false,
             false,
-            ch_fasta
+            ch_fasta_fai
         )
         ch_bam           = FASTQ_ALIGN_BOWTIE2.out.bam
-        ch_bam_index     = FASTQ_ALIGN_BOWTIE2.out.bai
+        ch_bam_index     = FASTQ_ALIGN_BOWTIE2.out.index
         ch_multiqc_files = ch_multiqc_files.mix( FASTQ_ALIGN_BOWTIE2.out.stats )
-        ch_versions      = ch_versions.mix( FASTQ_ALIGN_BOWTIE2.out.versions )
     } else {
         FASTQ_ALIGN_BWAMEM2 (
-            reads,
+            ch_reads,
             ch_index,
-            ch_fasta,
+            ch_fasta_fai,
             false
         )
         ch_bam           = FASTQ_ALIGN_BWAMEM2.out.bam
         ch_bam_index     = FASTQ_ALIGN_BWAMEM2.out.bai
         ch_multiqc_files = ch_multiqc_files.mix( FASTQ_ALIGN_BWAMEM2.out.stats )
-        ch_versions      = ch_versions.mix( FASTQ_ALIGN_BWAMEM2.out.versions )
     }
-
-    // Prepare inputs for FreeBayes
-    ch_freebayes_fasta = ch_fasta // channel: [ val(meta), path(reference), path(fai)]
-        .join( ch_faidx )
 
     freebayes_input = ch_bam  // channel: [ val(meta), path(bam) ]
         .join( ch_bam_index ) // channel: [ val(meta), path(bam), path(bam_index)]
@@ -59,40 +54,29 @@ workflow SHORTREAD_MAPPING {
             }
 
     BAM_VARIANT_CALLING_SORT_FREEBAYES_BCFTOOLS (freebayes_input,
-                        ch_freebayes_fasta.first(),
+                        ch_fasta_fai.first(),
                         [ [:], [] ],
                         [ [:], [] ],
                         [ [:], [] ]
     )
-    ch_versions = ch_versions.mix(BAM_VARIANT_CALLING_SORT_FREEBAYES_BCFTOOLS.out.versions)
 
-    ch_bcftool_filter_input = BAM_VARIANT_CALLING_SORT_FREEBAYES_BCFTOOLS.out.vcf
-        .join(BAM_VARIANT_CALLING_SORT_FREEBAYES_BCFTOOLS.out.tbi)
+    VCF_FILTER ( BAM_VARIANT_CALLING_SORT_FREEBAYES_BCFTOOLS.out.vcf, BAM_VARIANT_CALLING_SORT_FREEBAYES_BCFTOOLS.out.index, ch_fasta )
 
-    BCFTOOLS_FILTER ( ch_bcftool_filter_input )
-
-    ch_bcftool_norm_input = BCFTOOLS_FILTER.out.vcf.join(BCFTOOLS_FILTER.out.tbi)
-    BCFTOOLS_NORM ( ch_bcftool_norm_input, ch_fasta )
-
-    ch_bcftool_stats_input = BCFTOOLS_NORM.out.vcf.join(BCFTOOLS_NORM.out.tbi)
-
+    ch_bcftool_stats_input = VCF_FILTER.out.vcf.join(VCF_FILTER.out.index)
     BCFTOOLS_STATS ( ch_bcftool_stats_input, [ [:], [] ], [ [:], [] ], [ [:], [] ], [ [:], [] ], [ [:], [] ] )
     ch_multiqc_files = ch_multiqc_files.mix( BCFTOOLS_STATS.out.stats )
 
-    CONSENSUS_BCFTOOLS ( ch_bam, BCFTOOLS_NORM.out.vcf, BCFTOOLS_NORM.out.tbi, ch_fasta )
-    ch_versions = ch_versions.mix( CONSENSUS_BCFTOOLS.out.versions )
+    CONSENSUS_BCFTOOLS ( ch_bam, VCF_FILTER.out.vcf, VCF_FILTER.out.index, ch_fasta )
 
     SEQTK_COMP( CONSENSUS_BCFTOOLS.out.consensus )
 
     emit:
     bam         = ch_bam                           // channel: [ val(meta), [ bam ] ]
     bai         = ch_index                         // channel: [ val(meta), [ bai ] ]
-    vcf         = BCFTOOLS_NORM.out.vcf            // channel: [meta, vcf]
-    csi         = BCFTOOLS_NORM.out.csi            // channel: [ val(meta), path(csi) ]
-    tbi         = BCFTOOLS_NORM.out.tbi            // channel; [meta, tbi]
-    stats       = BCFTOOLS_STATS.out.stats         // channel: [meta, stats]
-    consensus   = CONSENSUS_BCFTOOLS.out.consensus // channel: [ val(meta), path(consensus) ]
+    vcf         = VCF_FILTER.out.vcf                // channel: [meta, vcf]
+    index       = VCF_FILTER.out.index              // channel: [ val(meta), path(index) ]
+    stats       = BCFTOOLS_STATS.out.stats          // channel: [meta, stats]
+    consensus   = CONSENSUS_BCFTOOLS.out.consensus  // channel: [ val(meta), path(consensus) ]
     seqtk_stats = SEQTK_COMP.out.seqtk_stats       // channel: [meta, stats]
-    versions    = ch_versions                      // channel: [ versions.yml ]
     mqc         = ch_multiqc_files                 // channel: [ val(meta), [ multiqc files ] ]
 }

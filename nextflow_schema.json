@@ -305,6 +305,12 @@
                     "fa_icon": "fas fa-grip-lines",
                     "help_text": "Specify a custom forward or R1 adapter sequence to be removed from reads. \\n\\nIf not set, the selected short-read QC tool's defaults will be used.\\n\\n> Modifies tool parameter(s):\\n> - fastp: `--adapter_sequence`. fastp default: `AGATCGGAAGAGCACACGTCTGAACTCCAGTCA`\\n> - AdapterRemoval: `--adapter1`. AdapteRemoval2 default: `AGATCGGAAGAGCACACGTCTGAACTCCAGTCACNNNNNNATCTCGTATGCCGTCTTCTGCTTG`"
                 },
+                "shortread_complexityfilter_tool": {
+                    "type": "string",
+                    "default": "fastp",
+                    "description": "Specify which tool to use for complexity filtering",
+                    "fa_icon": "fas fa-hammer"
+                },
                 "shortread_qc_adapter2": {
                     "type": "string",
                     "description": "Specify adapter 2 nucleotide sequence",
@@ -359,7 +365,7 @@
                 },
                 "longread_adapterremoval_tool": {
                     "type": "string",
-                    "default": "porechop",
+                    "default": "porechop_abi",
                     "description": "Specify which tool to use for adapter trimming.",
                     "enum": ["porechop", "porechop_abi"],
                     "help_text": "The performance of Porechop and Porechop_ABI is same in terms of removing adapter reads. However Porechop is no longer updated, Porechop_ABI receives regular updates.",
@@ -370,6 +376,14 @@
                     "description": "Skip long-read trimming",
                     "fa_icon": "fas fa-forward",
                     "help_text": "Skip removal of adapters by Porechop. This can be useful in some cases to speed up run time - particularly when you are running data downloading from public databases such as the ENA/SRA that should already have adapters removed. We recommend that you check your FastQC results this is indeed the case."
+                },
+                "longread_qc_adapterlist": {
+                    "type": "string",
+                    "description": "Path to a custom adapter text file, if you want to manually specify a list of adapters to remove.",
+                    "help_text": "Requires disabling default adapters from the Porechop database.",
+                    "fa_icon": "fas fa-file-alt",
+                    "format": "file-path",
+                    "mimetype": "text"
                 },
                 "longread_filter_tool": {
                     "type": "string",
@@ -534,7 +548,7 @@
                 },
                 "genomecov_scale": {
                     "type": "string",
-                    "default": 1,
+                    "default": "1",
                     "description": "Scale the coverage by a constant factor",
                     "help_text": "Each coverage value is multiplied by this factor before being reported. Useful for normalizing coverage by, e.g., reads per million (RPM). Default is 1.0 i.e. unscaled.",
                     "fa_icon": "fas fa-balance-scale-left"
